@@ -4,10 +4,13 @@ from typing import BinaryIO
 def vocab_init() -> dict[bytes, int]:
     """
     Create one to one mapping from byte to integer, returning a dictionary
-    >>> vocab_init()[222]
-    bytes([222]).decode("utf-8")
+    >>> vocab_init()[bytes([222])]
+    222
     """
-    pass
+    ret_dict = {}
+    for byte_val in range(0, 256):
+        ret_dict[bytes([byte_val])] = byte_val
+    return ret_dict
 
 
 def find_chunk_boundaries(
