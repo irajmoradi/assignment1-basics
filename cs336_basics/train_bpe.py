@@ -13,6 +13,19 @@ def vocab_init() -> dict[bytes, int]:
     return ret_dict
 
 
+
+def pretokenize(
+    text: str
+) -> dict[str, int]:
+    """
+    Given a string/set of text, this function seperates it into seperate words,
+    then finds the frequency, returning a frequency dictionary of pretokens and how many times it appears
+    in a given corpus
+    >>> pretokenize("How are you doing today you")
+    {"How": 1, "are": 1, "you": 2, "doing": 1, "today" 1}
+    """
+    pass
+
 def find_chunk_boundaries(
     file: BinaryIO,
     desired_num_chunks: int,
