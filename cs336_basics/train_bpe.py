@@ -1,6 +1,6 @@
 from typing import BinaryIO
 ## Vocab Init
-
+import regex as re
 def vocab_init() -> dict[bytes, int]:
     """
     Create one to one mapping from byte to integer, returning a dictionary
@@ -21,10 +21,19 @@ def pretokenize(
     Given a string/set of text, this function seperates it into seperate words,
     then finds the frequency, returning a frequency dictionary of pretokens and how many times it appears
     in a given corpus
-    >>> pretokenize("How are you doing today you")
-    {"How": 1, "are": 1, "you": 2, "doing": 1, "today" 1}
+    >>> pretokenize("How are you doing today you")[" you"]
+    2
+    >>> pretokenize("How are you you today you")[" you"]
+    3
+    >>> pretokenize("How are you doing today you")[" doing"]
+    1
     """
-    pass
+    ret_dict = {}
+    #Pulled from pdf
+    PAT = r"""'(?:[sdmt]|ll|ve|re)| ?\p{L}+| ?\p{N}+| ?[^\s\p{L}\p{N}]+|\s+(?!\S)|\s+"""
+    for pretoken in re.finditer(PAT, text):
+        ret_dict[pretoken.group()] = ret_dict.get(pretoken.group(), 0) + 1
+    return ret_dict
 
 def find_chunk_boundaries(
     file: BinaryIO,
