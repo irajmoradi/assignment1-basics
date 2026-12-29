@@ -2,16 +2,21 @@ from typing import BinaryIO
 ## Vocab Init
 import regex as re
 from collections import defaultdict
+from itertools import repeat
+from multiprocessing import Process
+from concurrent.futures import ProcessPoolExecutor
+import time
 import copy
-def vocab_init() -> dict[bytes, int]:
+import os
+def vocab_init() -> dict[int, bytes]:
     """
     Create one to one mapping from byte to integer, returning a dictionary
-    >>> vocab_init()[bytes([222])]
-    222
+    >>> vocab_init()[222] == bytes([222])
+    True
     """
     ret_dict = {}
     for byte_val in range(0, 256):
-        ret_dict[bytes([byte_val])] = byte_val
+        ret_dict[byte_val] = bytes([byte_val])
     return ret_dict
 
 
@@ -224,14 +229,43 @@ def find_chunk_boundaries(
     return sorted(set(chunk_boundaries))
 
 
-# ## Usage
-# with open(..., "rb") as f:
-#     num_processes = 4
-#     boundaries = find_chunk_boundaries(f, num_processes, b"<|endoftext|>")
 
-#     # The following is a serial implementation, but you can parallelize this
-#     # by sending each start/end pair to a set of processes.
-#     for start, end in zip(boundaries[:-1], boundaries[1:]):
-#         f.seek(start)
-#         chunk = f.read(end - start).decode("utf-8", errors="ignore")
-#         # Run pre-tokenization on your chunk and store the counts for each pre-token
+
+def multi_function(
+start_end: tuple[any, any],
+filename: str,
+) -> dict[str: int]:
+    """
+     For the multiprocessing
+    """
+    start = start_end[0]
+    end = start_end[1]
+    with open(filename, "rb") as f:
+        f.seek(start)
+        chunk = f.read(end - start).decode("utf-8", errors="ignore")
+    return pretokenize(chunk)
+
+
+def train_bpe(
+    input_path: str,
+    vocab_size: int,
+    special_tokens: list[str]
+) -> tuple[dict[int, bytes], list[tuple[bytes, bytes]]]:
+# ## Usage
+    with open(input_path, "rb") as f:
+         num_processes = 4
+         boundaries = find_chunk_boundaries(f, num_processes, b"<|endoftext|>")
+    processes = []
+    #     # The following is a serial implementation, but you can parallelize this
+    #     # by sending each start/end pair to a set of processes.
+    list_of_chunks = zip(boundaries[:-1], boundaries[1:])
+    with ProcessPoolExecutor(max_workers=num_processes) as exe:
+        #for start, end in zip(boundaries[:-1], boundaries[1:]):
+        results = exe.map(multi_function, list_of_chunks, repeat(input_path))
+
+    #         f.seek(start)
+    #         chunk = f.read(end - start).decode("utf-8", errors="ignore")
+    #         # Run pre-tokenization on your chunk and store the counts for each pre-tok
+    for result in results:
+        print(result)
+    print(results)
