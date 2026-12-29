@@ -99,6 +99,26 @@ def word_merge(
     
     return ret_val
 
+def adjacent_pair(
+    effected_word: list[bytes],
+    merged_word: list[bytes],
+    pair: tuple[bytes, bytes],
+    merged_pair: bytes,
+) -> tuple[list[bytes], list[bytes]]:
+    """
+    From a word, and what was just merged, I want to return list of pairs, prefix and postfix based, that have been effected
+    >>> adjacent_pair([b'l', b'o', b'w', b'e', b'o', b'w', b'p', b'o'], [b'l', b'ow', b'e', b'ow', b'p', b'o'], (b'o', b'w'), b'ow')
+    ([b'l', b'e'], [b'e', b'p'])
+    """
+    prefix_list = []
+    suffix_list = []
+    for i in range(len(merged_word) - 1):
+        if merged_word[i+1] == merged_pair:
+            prefix_list.append(merged_word[i])
+        if i > 0:
+            if merged_word[i-1] == merged_pair:
+                suffix_list.append(merged_word[i])
+    return prefix_list, suffix_list
 
 
 
@@ -134,37 +154,22 @@ def bpe_merge(
         # See each word
         fixed_check_words = copy.deepcopy(check_words)
         for word in check_words:
-            merged_word = copy.deepcopy(word)
-            go = True
-            while go:
-                done = True
-                merged_word = merged_word
-                for i in range(len(merged_word) - 1):
-                    if merged_word[i] == max_pair[0] and merged_word[i+1] == max_pair[1]:
-                        if done == True:
-                            if (i+2) < len(merged_word):
-                                merged_word = [merged_word[:i]] + [merged] + [merged[i+2:]]
-                            else: 
-                                merged_word = [merged_word[:i]] + [merged]
-                            done = False
-                if done == True:
-                    go = False
-            # Current error, I think I have an issue where I need to turn list[bytes] into one byte
+            merged_word = word_merge(word, max_pair)
             true_word = b"".join(word).decode("utf-8")
-            for i in range(1, len(word) - 1):
-                # prefix
-                if word[i] == max_pair[1] and word[i-1] == max_pair[0]:
-                    #Decrement/increment only the pair where merged is prefix
-                    new_pair = (merged, word[i+1])
-                    pair_to_dec = (word[i], word[i+1])
-                    pair_freq[pair_to_dec] = pair_freq.get(pair_to_dec, 0) - word_to_freq[true_word]
-                    pair_freq[new_pair] = pair_freq.get(new_pair, 0) + word_to_freq[true_word]
-                # Suffix
-                if word[i] == max_pair[0] and word[i+1] == max_pair[1]:
-                    new_pair = (word[i-1], merged)
-                    pair_to_dec = (word[i-1], word[i])
-                    pair_freq[pair_to_dec] = pair_freq.get(pair_to_dec, 0) - word_to_freq(true_word)
-                    pair_freq[new_pair] = pair_freq.get(new_pair, 0) + word_to_freq(true_word)
+            prefix, suffix = adjacent_pair(word, merged_word, max_pair, merged)
+            for pref in prefix:
+                pair_to_dec = (pref, max_pair[0])
+                pair_to_inc = (pref, merged)
+                inc_amnt = word_to_freq[true_word]
+                pair_freq[pair_to_dec] = pair_freq.get(pair_to_dec, 0) - inc_amnt
+                pair_freq[pair_to_inc] = pair_freq.get(pair_to_inc, 0) + inc_amnt
+            for suf in suffix:
+                pair_to_dec = (max_pair[1], suf)
+                pair_to_inc = (merged, suf)
+                inc_amnt = word_to_freq[true_word]
+                pair_freq[pair_to_dec] = pair_freq.get(pair_to_dec, 0) - inc_amnt
+                pair_freq[pair_to_inc] = pair_freq.get(pair_to_inc, 0) + inc_amnt
+
             fixed_check_words = [merged_word if x == word else x for x in fixed_check_words]
         pair_freq.pop(max_pair)
         pair_to_word[max_pair] = fixed_check_words
