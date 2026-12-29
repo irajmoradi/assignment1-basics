@@ -234,6 +234,7 @@ def find_chunk_boundaries(
 def multi_function(
 start_end: tuple[any, any],
 filename: str,
+special_tokens: list[str],
 ) -> dict[str: int]:
     """
      For the multiprocessing
@@ -243,7 +244,17 @@ filename: str,
     with open(filename, "rb") as f:
         f.seek(start)
         chunk = f.read(end - start).decode("utf-8", errors="ignore")
-    return pretokenize(chunk)
+    
+    safe_tokens = map(re.escape, special_tokens)
+    safe_pat = "|".join(safe_tokens)
+    docs = re.split(safe_pat, chunk)
+    
+    full_freq = {}
+    for doc in docs:
+        int_dict = pretokenize(doc)
+        for word in int_dict:
+            full_freq[word] = full_freq.get(word, 0) + int_dict[word]
+    return full_freq
 
 
 def train_bpe(
@@ -261,11 +272,17 @@ def train_bpe(
     list_of_chunks = zip(boundaries[:-1], boundaries[1:])
     with ProcessPoolExecutor(max_workers=num_processes) as exe:
         #for start, end in zip(boundaries[:-1], boundaries[1:]):
-        results = exe.map(multi_function, list_of_chunks, repeat(input_path))
+        results = exe.map(multi_function, list_of_chunks, repeat(input_path), repeat(special_tokens))
 
     #         f.seek(start)
     #         chunk = f.read(end - start).decode("utf-8", errors="ignore")
     #         # Run pre-tokenization on your chunk and store the counts for each pre-tok
+    
+    # merge all chunks into one huge thing
+    full_pretoken = {}
     for result in results:
-        print(result)
-    print(results)
+        for pretoken in result:
+            full_pretoken[pretoken] = full_pretoken.get(pretoken, 0) + result[pretoken]
+    print(full_pretoken)
+
+    # Create initial vocab
