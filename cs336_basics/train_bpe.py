@@ -1,6 +1,7 @@
 from typing import BinaryIO
 ## Vocab Init
 import regex as re
+import copy
 def vocab_init() -> dict[bytes, int]:
     """
     Create one to one mapping from byte to integer, returning a dictionary
@@ -34,6 +35,72 @@ def pretokenize(
     for pretoken in re.finditer(PAT, text):
         ret_dict[pretoken.group()] = ret_dict.get(pretoken.group(), 0) + 1
     return ret_dict
+
+def bpe_merge(
+    word_to_freq: dict[str, int],
+    word_to_pair: dict[list[bytes], tuple(bytes, bytes)],
+    pair_freq: dict[tuple(bytes, bytes), int],
+    pair_to_word: dict[tuple[bytes, bytes], list[list[bytes]]],
+    vocab: dict[bytes, int],
+    final_vocab: int,
+) -> dict[bytes, int]
+    """
+    Given a dictionary showing word (as list bytes) to pair, 
+    pair freq is each pair and their frequency
+    word_to_pair is what words correlate to which pair
+    """
+    if max(vocab) == final_vocab:
+        return vocab
+    # Step one, find highest value in dictionary
+    while max(vocab) != final_vocab:
+        max_pair = max(pair_freq, key=pair_freq.get)
+        #Create merged token
+        merged = max_pair[0] + max_pair[1]
+        # Add to vocab
+        vocab[merged] = max(vocab) + 1
+        # Hmmm, what now
+        # Ok so i have merged, now I need to update all the frequencies
+        # Ok look at pair, and find all effected words
+        check_words = pair_to_word[max_pair]
+        # See each word
+        fixed_check_words = copy.deepcopy(check_words)
+        for word in check_words:
+            merged_word = copy.deepcopy(word)
+            go = True
+            while go:
+                done = True
+                merged_word = merged_word
+                for i in range(len(merged_word) - 1):
+                    if merged_word[i] == max_pair[0] and merged_word[i+1] == max_pair[1]:
+                        if done = True:
+                            if (i+2) < len(merged_word):
+                                merged_word = merged_word[:i] + merged + merged[i+2:]
+                            else: 
+                                merged_word = merged_word[:i] + merged
+                            done = False
+                if done = True:
+                    go = False
+            merged_word = [x if x]
+            true_word = bytes(word).decode("utf-8")
+            for i in range(1, len(word) - 1):
+                # prefix
+                if word[i] == max_pair[1] and word[i-1] == max_pair[0]:
+                    #Decrement/increment only the pair where merged is prefix
+                    new_pair = (merged, word[i+1])
+                    pair_to_dec = (word[i], word[i+1])
+                    pair_freq[pair_to_dec] = pair_freq.get(pair_to_dec, 0) - word_to_freq(true_word)
+                    pair_freq[new_pair] = pair_freq.get(new_pair, 0) + word_to_freq(true_word)
+                # Suffix
+                if word[i] == max_pair[0] and word[i+1] == max_pair[1]:
+                    new_pair = (word[i-1], merged)
+                    pair_to_dec = (word[i-1], word[i])
+                    pair_freq[pair_to_dec] = pair_freq.get(pair_to_dec, 0) - word_to_freq(true_word)
+                    pair_freq[new_pair] = pair_freq.get(new_pair, 0) + word_to_freq(true_word)
+            fixed_check_words = [merged_word if x == word else x for x in fixed_check_words]
+        pair_freq.del(max_pair)
+        pair_to_word[max_pair] = fixed_check_words
+    return vocab
+
 
 def find_chunk_boundaries(
     file: BinaryIO,
