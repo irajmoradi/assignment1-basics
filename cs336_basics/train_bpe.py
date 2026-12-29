@@ -1,6 +1,7 @@
 from typing import BinaryIO
 ## Vocab Init
 import regex as re
+from collections import defaultdict
 import copy
 def vocab_init() -> dict[bytes, int]:
     """
@@ -36,19 +37,54 @@ def pretokenize(
         ret_dict[pretoken.group()] = ret_dict.get(pretoken.group(), 0) + 1
     return ret_dict
 
+
+
+def word_pair_init(
+    word_to_freq: dict[str, int]
+) -> tuple[dict[tuple[bytes, bytes], int], dict[tuple[bytes, bytes], list[list[bytes]]]]:
+    """
+    Initialization for bpe_merge function later on. Given initial pretoken to frequency mapping, want to make mappings for pair to word and pair frequency
+
+    Returns initial pair_freq as first value, and pair to word as second output
+
+    >>> word_pair_init({"low": 5, "lower": 2, "widest": 3, "newest": 6})[0][("o".encode("utf-8"), "w".encode("utf-8"))]
+    7
+    >>> word_pair_init({"low": 5, "lower": 2, "widest": 3, "newest": 6})[0][("e".encode("utf-8"), "r".encode("utf-8"))]
+    2
+    >>> len(word_pair_init({"low": 5, "lower": 2, "widest": 3, "newest": 6})[1][("o".encode("utf-8"), "w".encode("utf-8"))])
+    2
+    """
+    pair_to_word = {}
+    pair_freq = {}
+    for word in word_to_freq:
+        encoded_word = word.encode("utf-8")
+        for i in range(len(encoded_word) - 1):
+            new_pair = (encoded_word[i:i+1], encoded_word[i+1:i+2])
+            new_freq = word_to_freq[word]
+            encoded_bytes = list(encoded_word)
+            encoded_bytes = [bytes([x]) for x in encoded_bytes]
+            pair_to_word[new_pair] = pair_to_word.get(new_pair, []) + [encoded_bytes]
+            pair_freq[new_pair] = pair_freq.get(new_pair, 0) + new_freq
+    #print(pair_freq)
+    return pair_freq, pair_to_word
+
+
 def bpe_merge(
     word_to_freq: dict[str, int],
-    word_to_pair: dict[list[bytes], tuple(bytes, bytes)],
-    pair_freq: dict[tuple(bytes, bytes), int],
+    pair_freq: dict[tuple[bytes, bytes], int],
     pair_to_word: dict[tuple[bytes, bytes], list[list[bytes]]],
     vocab: dict[bytes, int],
     final_vocab: int,
-) -> dict[bytes, int]
+) -> dict[bytes, int]:
     """
     Given a dictionary showing word (as list bytes) to pair, 
     pair freq is each pair and their frequency
     word_to_pair is what words correlate to which pair
     """
+    for str_word in word_to_freq.keys():
+        encoded_word = str_word.encode("utf-8")
+
+
     if max(vocab) == final_vocab:
         return vocab
     # Step one, find highest value in dictionary
@@ -72,15 +108,14 @@ def bpe_merge(
                 merged_word = merged_word
                 for i in range(len(merged_word) - 1):
                     if merged_word[i] == max_pair[0] and merged_word[i+1] == max_pair[1]:
-                        if done = True:
+                        if done == True:
                             if (i+2) < len(merged_word):
                                 merged_word = merged_word[:i] + merged + merged[i+2:]
                             else: 
                                 merged_word = merged_word[:i] + merged
                             done = False
-                if done = True:
+                if done == True:
                     go = False
-            merged_word = [x if x]
             true_word = bytes(word).decode("utf-8")
             for i in range(1, len(word) - 1):
                 # prefix
@@ -97,7 +132,7 @@ def bpe_merge(
                     pair_freq[pair_to_dec] = pair_freq.get(pair_to_dec, 0) - word_to_freq(true_word)
                     pair_freq[new_pair] = pair_freq.get(new_pair, 0) + word_to_freq(true_word)
             fixed_check_words = [merged_word if x == word else x for x in fixed_check_words]
-        pair_freq.del(max_pair)
+        pair_freq.pop(max_pair)
         pair_to_word[max_pair] = fixed_check_words
     return vocab
 
