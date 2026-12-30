@@ -69,8 +69,9 @@ def word_pair_init(
             new_freq = word_to_freq[word]
             encoded_bytes = list(encoded_word)
             encoded_bytes = [bytes([x]) for x in encoded_bytes]
-            word_to_bword[word] = [encoded_bytes]
-            pair_to_word[new_pair] = pair_to_word.get(new_pair, []) + [word]
+            word_to_bword[word] = encoded_bytes
+            if word not in pair_to_word.get(new_pair, []):
+                pair_to_word[new_pair] = pair_to_word.get(new_pair, []) + [word]
             pair_freq[new_pair] = pair_freq.get(new_pair, 0) + new_freq
     #print(pair_freq)
     return pair_freq, pair_to_word, word_to_bword
@@ -86,6 +87,8 @@ def word_merge(
     [b'l', b'ow', b'e']
     >>> word_merge([b'l', b'o', b'w', b'e', b'o', b'w'], (b'o', b'w'))
     [b'l', b'ow', b'e', b'ow']
+    >>> word_merge([b'o', b'w', b'e', b'r'], (b'o', b'w'))
+    [b'ow', b'e', b'r']
     """
 
     # ok this should be two pointer
@@ -97,12 +100,13 @@ def word_merge(
             ret_val = ret_val + [pair_to_merge[0] + pair_to_merge[1]]
             left_pointer += 2
             right_pointer += 2
-            if left_pointer == len(word_to_merge) - 1:
-                ret_val = ret_val + [word_to_merge[left_pointer]]
+            
         else:
             ret_val = ret_val + [word_to_merge[left_pointer]]
             left_pointer += 1
             right_pointer += 1
+        if left_pointer == len(word_to_merge) - 1:
+            ret_val = ret_val + [word_to_merge[left_pointer]]
     
     return ret_val
 
@@ -116,19 +120,38 @@ def adjacent_pair(
     From a word, and what was just merged, I want to return list of pairs, prefix and postfix based, that have been effected
     >>> adjacent_pair([b'l', b'o', b'w', b'e', b'o', b'w', b'p', b'o'], [b'l', b'ow', b'e', b'ow', b'p', b'o'], (b'o', b'w'), b'ow')
     ([b'l', b'e'], [b'e', b'p'])
+    >>> adjacent_pair([b'o', b'w', b'e'], [b'ow', b'e'], (b'o', b'w'), b'ow')
+    ([], [b'e'])
     """
     prefix_list = []
     suffix_list = []
-    for i in range(len(merged_word) - 1):
-        if merged_word[i+1] == merged_pair:
-            prefix_list.append(merged_word[i])
+    for i in range(len(merged_word)):
+        if i < (len(merged_word) - 1):
+            if merged_word[i+1] == merged_pair:
+                prefix_list.append(merged_word[i])
         if i > 0:
             if merged_word[i-1] == merged_pair:
                 suffix_list.append(merged_word[i])
     return prefix_list, suffix_list
 
-
-
+def all_pairs(
+    preword: list[bytes],
+    postword: list[bytes],
+) -> tuple[list[tuple[bytes, bytes]], list[tuple[bytes, bytes]]]:
+    """ 
+    Efficiency more like bad
+    first list is all pairs in old word, thus we dec
+    second list is all pairs in new word, we inc
+    """
+    dec_words = []
+    inc_words = []
+    for i in range(len(preword) - 1):
+        new_pair = (preword[i], preword[i+1])
+        dec_words.append(new_pair)
+    for i in range(len(postword) - 1):
+        new_pair = (postword[i], postword[i+1])
+        inc_words.append(new_pair)
+    return dec_words, inc_words
 def bpe_merge(
     word_to_freq: dict[str, int],
     vocab: dict[bytes, int],
@@ -138,22 +161,28 @@ def bpe_merge(
     Given a dictionary showing word (as list bytes) to pair, 
     pair freq is each pair and their frequency
     word_to_pair is what words correlate to which pair
-    >>> len(bpe_merge({"low": 5}, {b'l': 0, b'o': 1, b'w': 2}, 4))
+    >>> len(bpe_merge({"low": 5}, {0:b'l', 1 : b'o', 2:b'w'}, 4)[0])
     4
-    >>> bpe_merge({"lowow": 5}, {b'l': 0, b'o': 1, b'w': 2}, 4)[3]
+    >>> bpe_merge({"lowow": 5}, {0:b'l', 1 : b'o', 2:b'w'}, 4)[0][3]
     b'ow'
     """
 
     # Ok, im making a word to bword map
     pair_freq, pair_to_word, word_to_bword = word_pair_init(word_to_freq)
-     
+    #print(word_to_bword)
     merge_list = []
     if max(vocab) == final_vocab:
-        return vocab
+        return vocab, merge_list
     # Step one, find highest value in dictionary
     while max(vocab.keys()) + 1 != final_vocab:
-        print(len(vocab))
-        max_pair = max(pair_freq, key=pair_freq.get)
+        #print(len(vocab))
+        # Find max value
+        max_freq = max(pair_freq.values())
+        max_pairs = []
+        for pairr in pair_freq:
+            if pair_freq[pairr] == max_freq:
+                max_pairs.append(pairr)
+        max_pair = max(max_pairs)
         #Create merged token
         merge_list.append(max_pair)
         merged = max_pair[0] + max_pair[1]
@@ -167,22 +196,23 @@ def bpe_merge(
         # See each word
         fixed_check_words = copy.deepcopy(check_words)
         for word in check_words:
+           # print(word)
             prebword = word_to_bword[word]
+           # print(prebword)
             merged_word = word_merge(prebword, max_pair)
-            prefix, suffix = adjacent_pair(prebword, merged_word, max_pair, merged)
-            for pref in prefix:
-                pair_to_dec = (pref, max_pair[0])
-                pair_to_inc = (pref, merged)
-                inc_amnt = word_to_freq[word]
-                pair_freq[pair_to_dec] = pair_freq.get(pair_to_dec, 0) - inc_amnt
-                pair_freq[pair_to_inc] = pair_freq.get(pair_to_inc, 0) + inc_amnt
-            for suf in suffix:
-                pair_to_dec = (max_pair[1], suf)
-                pair_to_inc = (merged, suf)
-                inc_amnt = word_to_freq[word]
-                pair_freq[pair_to_dec] = pair_freq.get(pair_to_dec, 0) - inc_amnt
-                pair_freq[pair_to_inc] = pair_freq.get(pair_to_inc, 0) + inc_amnt
-        word_to_bword[word] = merged_word
+           # print(merged_word)
+            dec_pairs, inc_pairs = all_pairs(prebword, merged_word)
+            inc_amnt = word_to_freq[word]
+            for dec in dec_pairs:
+                pair_freq[dec] = pair_freq.get(dec, 0) - inc_amnt
+            for inc in inc_pairs:
+                pair_freq[inc] = pair_freq.get(inc, 0) + inc_amnt
+                if word not in pair_to_word.get(inc, []):
+                    pair_to_word[inc] = pair_to_word.get(inc, []) + [word]
+           
+                
+            #print(merged_word)
+            word_to_bword[word] = merged_word
             
         pair_freq.pop(max_pair)
         #Whopsie, have to fix all words in fixed_check_words, across pair_to_word
@@ -297,6 +327,9 @@ def train_bpe(
 
     # Create initial vocab
     vocab = vocab_init()
+    # add special tokens to vocab
+    for stok in special_tokens:
+        vocab[max(vocab.keys()) + 1] = stok.encode("utf-8")
     vocab, merges = bpe_merge(full_pretoken, vocab, vocab_size)
     print(len(vocab), len(merges))
     return vocab, merges
