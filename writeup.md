@@ -65,3 +65,23 @@ UnicodeDecodeError: 'utf-8' codec can't decode byte 0x81 in position 0: invalid 
 ```
 
 This fails since \x81 is not a starting byte for a unicode, it presumably can only be in the middle or end of a representation of a unicode character. 
+
+
+
+
+## Problem Train_BPE_Tinystories
+
+
+### Question A) 
+
+
+
+11.1 seconds of system time, 221.64 seconds of user time
+51.93 seconds of wall clock time
+The longest word/token is b' responsibility' with length 15. 
+656 MB of memory. 
+
+### Question B) 
+
+
+The part that takes is this line ` if pair_freq[pairr] == max_freq:`, suggesting that we are looping through lots of pairs. This suggests a better data structure may be needed, but I dont want to deal with tie breaking behavior in a heap.
