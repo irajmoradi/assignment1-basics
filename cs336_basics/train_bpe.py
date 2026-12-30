@@ -305,7 +305,7 @@ def train_bpe(
 # ## Usage
     with open(input_path, "rb") as f:
          num_processes = 20
-         boundaries = find_chunk_boundaries(f, num_processes, b"<|endoftext|>")
+         boundaries = find_chunk_boundaries(f, 40, b"<|endoftext|>")
     processes = []
     #     # The following is a serial implementation, but you can parallelize this
     #     # by sending each start/end pair to a set of processes.
