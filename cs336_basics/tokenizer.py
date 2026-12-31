@@ -193,10 +193,11 @@ class Tokenizer:
                 if special_token.encode("utf-8") not in self.vocab.values():
                     current_max = max(self.vocab.keys())
                     self.vocab[current_max + 1] = special_token.encode("utf-8")
-
+    
+    @classmethod
     def from_files(cls, vocab_filepath, merges_filepath, special_tokens=None):
 
-        vocab = _vocab_file(vocab_filepath, special_tokens)
+        vocab = _vocab_file(vocab_filepath)
         merges = _merges_file(merges_filepath)
         special_tokens = special_tokens
         

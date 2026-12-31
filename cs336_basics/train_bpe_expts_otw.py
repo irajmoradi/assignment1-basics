@@ -4,10 +4,10 @@ import os
 import pickle
 
 vocab, merges = train_bpe(r'/home/iraj/projects/winter/assignment1-basics/data/owt_train.txt', 32000, ["<|endoftext|>"])
-with open("merges_owt.pkl", "wb") as file:
+with open("merges_owtt.pkl", "wb") as file:
     pickle.dump(merges, file)
 
-with open("vocab_owt.pkl", "wb") as file:
+with open("vocab_owtt.pkl", "wb") as file:
     pickle.dump(vocab, file)
 longest = 0
 longest_val = []
