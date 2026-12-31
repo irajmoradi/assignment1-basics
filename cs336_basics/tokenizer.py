@@ -1,15 +1,21 @@
 from __future__ import annotations
 import regex as re
-
+import pickle
 
 
 def _special_token(
     text: str,
     special_tokens: list[str]) -> list[str]:
     '''
-    From a string, it breaks it up into ["string1", "special_token", "string2"]
+    From a string, it breaks it up into 
+    >>> _special_token("string1special_tokenstring2", ["special_token"])
+    ['string1', 'special_token', 'string2']
     '''
-
+    safe_tokens = map(re.escape, special_tokens)
+    safe_pat = "(" + "|".join(safe_tokens) + ")"
+    docs = re.split(safe_pat, text)
+    return docs
+    
 
 
 def _pretokenize(
@@ -85,6 +91,7 @@ def _word_merge(
 def _apply_all_merges(
     pretoken: list[bytes],
     merges: list[tuple[bytes, bytes]],
+    position_map: dict[tuple[bytes, bytes], int] | None,
     ) -> list[bytes]:
     '''
     Given list of merges in historical order
@@ -95,17 +102,32 @@ def _apply_all_merges(
     >>> _apply_all_merges([b't', b'h', b'e'], [ (b' ', b'c'), (b' ', b'a'), (b'th', b'e'), (b' a', b't')])
     [b't', b'h', b'e']
     '''
-    pairs = []
-    for i in range(len(pretoken) - 1):
-        new_pair = (pretoken[i], pretoken[i+1])
-        pairs.append(new_pair)
-    for i in range(len(merges)):
-        if merges[i] in pairs:
-            pretoken, pairs = _word_merge(pretoken, merges[i])
+    if position_map is None:
+        pairs = []
+        for i in range(len(pretoken) - 1):
+            new_pair = (pretoken[i], pretoken[i+1])
+            pairs.append(new_pair)
+        for i in range(len(merges)):
+            if merges[i] in pairs:
+                pretoken, pairs = _word_merge(pretoken, merges[i])
+    else:
+        pairs = []
+        for i in range(len(pretoken) - 1):
+            new_pair = (pretoken[i], pretoken[i+1])
+            pairs.append(new_pair)
+        last_merge = -100
+        min_num = min((position_map[x] for x in pairs if x in position_map), default=-100000000)
+        
+        while min_num > last_merge:
+            min_pair = merges[min_num]
+            pretoken, pairs = _word_merge(pretoken, min_pair)
+            last_merge = position_map[min_pair]
+            min_num = min((position_map[x] for x in pairs if x in position_map), default = -100000000)
+        
     return pretoken
 
 def _vocab_convert(
-    vocab: dict[int, bytes],
+    reversed_vocab: dict[bytes, int],
     byte_seq: list[bytes],
 ) -> list[int]:
     '''
@@ -119,7 +141,6 @@ def _vocab_convert(
     '''
     #Reverse dictionary since we are looking up reversed
     # Adds space complexity but speeds up maybe?
-    reversed_vocab = {v: k for k, v in vocab.items()}
     retlist = []
     for byte in byte_seq:
         retlist.append(reversed_vocab[byte])
@@ -135,23 +156,50 @@ def _vocab_decode(
     >>> _vocab_decode(vocab, [10, 3])
     ' ate'
     '''
-    retlist = ""
+    retlist = bytes()
     for token in token_seq:
-        retlist = retlist + vocab[token].decode(errors='replace')
-    return retlist
+        retlist = retlist + vocab[token]
+    return retlist.decode("utf-8", errors="replace")
+
+def _merges_file(merges_filepath) -> list[tuple[bytes, bytes]]:
+    with open(merges_filepath, 'rb') as file:
+        data = pickle.load(file)
+    
+    return data
+
+def _vocab_file(vocab_filepath) -> dict[int, bytes]:
+    '''
+    Given serialized vocab file returns,
+    give dictionary object
+    '''
+    with open(vocab_filepath, 'rb') as file:
+        data = pickle.load(file)
+    
+    return data
+
 
 
 class Tokenizer:
     def __init__(self, vocab, merges, special_tokens=None):
         self.vocab = vocab
         self.merges = merges
+        self.position_map = None
+        self.reversed_vocab = None
         self.special_tokens = special_tokens
+        if special_tokens is not None:
+            special_tokens = sorted(special_tokens, key = len, reverse=True)
+            self.special_tokens = special_tokens
+            for special_token in special_tokens:
+                if special_token.encode("utf-8") not in self.vocab.values():
+                    current_max = max(self.vocab.keys())
+                    self.vocab[current_max + 1] = special_token.encode("utf-8")
 
     def from_files(cls, vocab_filepath, merges_filepath, special_tokens=None):
 
         vocab = _vocab_file(vocab_filepath, special_tokens)
         merges = _merges_file(merges_filepath)
         special_tokens = special_tokens
+        
         return Tokenizer(vocab, merges, special_tokens)
 
     def encode(self, text: str) -> list[int]:
@@ -159,13 +207,34 @@ class Tokenizer:
         encode input text into a sequence of tokenID's
         '''
         #Need to add special_token handling
-        pretokens = _pretokenize(text)
-        encoded_text = []
+        if self.reversed_vocab is None: 
+            reversed_vocab = {v: k for k, v in self.vocab.items()}
+            self.reversed_vocab = reversed_vocab
+        reversed_vocab = self.reversed_vocab
+
+        if self.position_map is None:
+            position_map = {}
+            for i, merge in enumerate(self.merges):
+                position_map[merge] = i
+            self.position_map = position_map
         
-        for pretoken in pretokens:
-            encoded_text.extend(_apply_all_merges(pretoken, self.merges))
+        seq_ids = []
+        if self.special_tokens is not None:
+            split_text = _special_token(text, self.special_tokens)
+           
+            for split in split_text:
+                if split in self.special_tokens:
+                    seq_ids.extend(_vocab_convert(reversed_vocab, [split.encode("utf-8")]))
+                else: 
+                    for pretoken in _pretokenize(split):
+                        encoded_text = _apply_all_merges(pretoken, self.merges, self.position_map)
+                        seq_ids.extend(_vocab_convert(reversed_vocab, encoded_text))
+        else:
+            for pretoken in _pretokenize(text):
+                    encoded_text = _apply_all_merges(pretoken, self.merges, self.position_map)
+                    seq_ids.extend(_vocab_convert(reversed_vocab, encoded_text))
         
-        return _vocab_convert(self.vocab, encoded_text)
+        return seq_ids
           
     def encode_iterable(self, iterable: Iterable[str]) -> Iterable[int]:
         '''
@@ -181,14 +250,8 @@ class Tokenizer:
         '''
         Decode sequence of token ids into text
         '''
-        NotImplemented
+        return _vocab_decode(self.vocab, ids)
 
 
 
 
-def _vocab_file(vocab_filepath) -> dict[int, bytes]:
-    '''
-    Given serialized vocab file returns,
-    give dictionary object
-    '''
-    NotImplemented 
