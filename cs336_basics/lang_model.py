@@ -55,4 +55,33 @@ class Embedding(nn.Module):
         return einx.get_at("[vocab] d_mod, batch seqlen -> batch seqlen d_mod", self.embed_mat, token_ids)
 
 
+class RMSNorm(nn.Module):
 
+    def __init__(
+        self,
+        d_model: int,
+        eps: float = 1e-5,
+        device = None, 
+        dtype = None,
+        ):
+        super().__init__()
+        self.d_model = d_model
+        self.eps = eps
+        self.device = device
+        self.dtype = dtype
+        self.weights = nn.Parameter(torch.ones(d_model))
+
+    def forward(self, 
+    x: torch.Tensor,
+    ) -> torch.Tensor:
+
+        in_dtype = x.dtype
+        x = x.to(torch.float32)
+
+        act_sqr = torch.square(x)
+        sum_act_sqr = einx.sum("batch seqlen [dmodel] -> batch seqlen", act_sqr)
+        presqrt = ((1/self.d_model) * sum_act_sqr) + self.eps
+        rms = torch.sqrt(presqrt)
+        pre_param = einx.divide("batch seqlen d_model, batch seqlen -> batch seqlen d_model", x, rms)
+        result = einx.multiply("batch seqlen dmodel, dmodel -> batch seqlen dmodel", pre_param, self.weights)
+        return result.to(in_dtype)
