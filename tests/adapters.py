@@ -399,7 +399,9 @@ def run_silu(in_features: Float[Tensor, " ..."]) -> Float[Tensor, " ..."]:
         Float[Tensor,"..."]: of with the same shape as `in_features` with the output of applying
         SiLU to each element.
     """
-    raise NotImplementedError
+    # Not mentioned in handout, but makes sense to do
+    return silu_activation(in_features)
+    #raise NotImplementedError
 
 
 def run_get_batch(
