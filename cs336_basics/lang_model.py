@@ -9,13 +9,7 @@ def silu_activation(
 ) -> torch.Tensor:
     return x * torch.sigmoid(x)
 
-def linear_weights_helper(dim1: int, 
-dim2: int) -> torch.Tensor:
-    sigma_square = 2/(dim1+dim2)
-    sigma = sigma_square**.5
-    w1 = torch.zeros((dim2, dim_1))
-    torch.nn.init.trunc_normal_(w1, 0, sigma_square, -3*sigma, 3*sigma )
-    return w1
+
 
 class Linear(nn.Module):
 
@@ -105,22 +99,30 @@ class RMSNorm(nn.Module):
 
 
 class positionwise_feedfoward(nn.Module):
-    def init(
+    def __init__(
         self, 
         in_dim: int,
+        d_ff: int | None = None,
+        device = None, 
+        dtype = None,
+
     ):
         super().__init__()
         self.in_dim = in_dim
         # Round feedforward dim to nearest multiple of 64
-        
-        self.ff_dim = math.ceil(in_dim/64)*64
-
-        self.w1 = nn.Parameter(linear_weights_helper(self.ff_dim, self.in_dim))
-        self.w3 = nn.Parameter(linear_weights_helper(self.ff_dim, self.in_dim))
-        self.w2 = nn.Parameter(linear_weights_helper(self.in_dim, self.ff_dim))
+        if d_ff == None:
+            self.ff_dim = math.ceil(in_dim/64)*64
+        else:
+            self.ff_dim = d_ff
+        self.device = device
+        self.dtype = dtype
+        self.w1 = Linear(self.in_dim, self.ff_dim)
+        self.w3 = Linear(self.in_dim, self.ff_dim)
+        self.w2 = Linear(self.ff_dim, self.in_dim)
 
     def forward(
         self,
         x: torch.Tensor,
     ):
-        torch.sigmoid()
+        int_act = silu_activation(self.w1(x))
+        return self.w2(einx.multiply("... seq_len dff, ... seq_len dff -> ... seq_len dff", int_act, self.w3(x)))
