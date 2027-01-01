@@ -30,3 +30,29 @@ class Linear(nn.Module):
 
 
         
+class Embedding(nn.Module):
+
+    def __init__(
+        self,
+        num_embeddings: int,
+        embedding_dim: int,
+        device=None,
+        dtype=None,
+    ):
+        super().__init__()
+        self.num_embeddings = num_embeddings
+        self.embedding_dim = embedding_dim
+        self.device = device
+        self.dtype = dtype
+        weights = torch.zeros(num_embeddings, embedding_dim)
+        torch.nn.init.trunc_normal_(weights, 0, 1, -3, 3)
+        self.embed_mat = nn.Parameter(weights)
+
+    def forward(
+        self,
+        token_ids: torch.Tensor,
+    ) -> torch.Tensor:
+        return einx.get_at("[vocab] d_mod, batch seqlen -> batch seqlen d_mod", self.embed_mat, token_ids)
+
+
+
